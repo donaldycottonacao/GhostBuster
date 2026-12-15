@@ -8,8 +8,20 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend_client/models/call_state.dart';
 import 'package:frontend_client/providers/call_provider.dart';
+import 'package:frontend_client/services/device_services.dart';
 
 import 'helpers/audio_fakes.dart';
+
+class _NoopRingVibrationController implements RingVibrationController {
+  @override
+  void startRingingVibration() {}
+
+  @override
+  void stop() {}
+
+  @override
+  void dispose() {}
+}
 
 const _momVoice = 'assets/audio/peer_mom.mp3';
 final _landlord = CallerPersona.defaultPersonas[1];
@@ -25,7 +37,10 @@ void runFake(
 ) {
   fakeAsync((async) {
     final audio = RecordingAudioService();
-    final provider = CallProvider(audioService: audio);
+    final provider = CallProvider(
+      audioService: audio,
+      vibrationController: _NoopRingVibrationController(),
+    );
     body(async, provider, audio);
     provider.dispose();
     async.flushMicrotasks();
@@ -277,8 +292,8 @@ void main() {
         provider.answerCall();
         provider.declineCall();
         expect(provider.state, CallLifecycleState.active);
-        expect(
-            audio.log, ['playRingtone', 'stopAll', 'playPeerAudio:$_momVoice']);
+        expect(audio.log, ['playRingtone', 'playPeerAudio:$_momVoice']);
+        expect(audio.isRingtonePlaying, isFalse);
       });
     });
 
@@ -377,8 +392,8 @@ void main() {
         async.flushMicrotasks();
 
         expect(provider.state, CallLifecycleState.active);
-        expect(
-            audio.log, ['playRingtone', 'stopAll', 'playPeerAudio:$_momVoice']);
+        expect(audio.log, ['playRingtone', 'playPeerAudio:$_momVoice']);
+        expect(audio.isRingtonePlaying, isFalse);
         expect(async.periodicTimerCount, 1, reason: 'one duration timer');
 
         async.elapse(const Duration(seconds: 3));
@@ -544,7 +559,10 @@ void main() {
     test('dispose during an active call stops the duration timer', () {
       fakeAsync((async) {
         final audio = RecordingAudioService();
-        final provider = CallProvider(audioService: audio);
+        final provider = CallProvider(
+          audioService: audio,
+          vibrationController: _NoopRingVibrationController(),
+        );
         ringAfter(async, provider);
         provider.answerCall();
         provider.dispose();

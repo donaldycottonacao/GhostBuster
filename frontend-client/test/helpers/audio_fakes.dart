@@ -20,7 +20,14 @@ class RecordingAudioService implements AudioServiceBase {
   bool _ringtone = false;
   bool _voice = false;
   bool _preview = false;
+  bool _speakerEnabled = false;
+  bool _voiceMuted = false;
   String? _asset;
+
+  final StreamController<void> _voiceCompleteController =
+      StreamController<void>.broadcast();
+  final StreamController<void> _previewCompleteController =
+      StreamController<void>.broadcast();
 
   /// Number of calls to [operation] (matches `op` and `op:<argument>` entries).
   int count(String operation) => log
@@ -52,6 +59,32 @@ class RecordingAudioService implements AudioServiceBase {
 
   @override
   String? get currentAsset => _asset;
+
+  bool get isSpeakerEnabled => _speakerEnabled;
+
+  bool get isVoiceMuted => _voiceMuted;
+
+  @override
+  Stream<void> get onVoiceComplete => _voiceCompleteController.stream;
+
+  @override
+  Stream<void> get onPreviewComplete => _previewCompleteController.stream;
+
+  /// Simulates the voice audio track finishing playback naturally.
+  void emitVoiceComplete() {
+    _voice = false;
+    if (!_voiceCompleteController.isClosed) {
+      _voiceCompleteController.add(null);
+    }
+  }
+
+  /// Simulates the preview audio track finishing playback naturally.
+  void emitPreviewComplete() {
+    _preview = false;
+    if (!_previewCompleteController.isClosed) {
+      _previewCompleteController.add(null);
+    }
+  }
 
   @override
   Future<void> initialize() => _record('initialize', 'initialize', () {});
@@ -97,17 +130,44 @@ class RecordingAudioService implements AudioServiceBase {
       });
 
   @override
+  Future<void> playPreviewAsset(String assetPath) =>
+      _record('playPreviewAsset:$assetPath', 'playPreviewAsset', () {
+        _preview = true;
+      });
+
+  @override
   Future<void> stopPreview() =>
       _record('stopPreview', 'stopPreview', () => _preview = false);
+
+  @override
+  Future<void> playDtmfTone(String digit) =>
+      _record('playDtmfTone:$digit', 'playDtmfTone', () {});
 
   @override
   Future<void> stopVoice() =>
       _record('stopVoice', 'stopVoice', () => _voice = false);
 
   @override
+  Future<void> setSpeakerEnabled(bool enabled) => _record(
+        'setSpeakerEnabled:$enabled',
+        'setSpeakerEnabled',
+        () => _speakerEnabled = enabled,
+      );
+
+  @override
+  Future<void> setVoiceMuted(bool muted) => _record(
+        'setVoiceMuted:$muted',
+        'setVoiceMuted',
+        () => _voiceMuted = muted,
+      );
+
+  @override
   Future<void> stopAll() => _record('stopAll', 'stopAll', () {
         _ringtone = false;
         _voice = false;
+        _preview = false;
+        _speakerEnabled = false;
+        _voiceMuted = false;
         _asset = null;
       });
 
@@ -115,6 +175,15 @@ class RecordingAudioService implements AudioServiceBase {
   Future<void> dispose() => _record('dispose', 'dispose', () {
         _ringtone = false;
         _voice = false;
+        _preview = false;
+        _speakerEnabled = false;
+        _voiceMuted = false;
+        if (!_voiceCompleteController.isClosed) {
+          unawaited(_voiceCompleteController.close());
+        }
+        if (!_previewCompleteController.isClosed) {
+          unawaited(_previewCompleteController.close());
+        }
       });
 }
 
@@ -131,17 +200,53 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
 
   ReleaseMode? lastReleaseMode;
   String? lastAssetPath;
+  Source? lastSource;
+  final List<Source> sourceHistory = [];
+  AudioContext? lastAudioContext;
+  final List<AudioContext> audioContextHistory = [];
+  double? lastVolume;
+  final List<double> volumeHistory = [];
   bool isPlayingNow = false;
   bool isDisposed = false;
 
   Object? playError;
   Object? stopError;
+  Object? setAudioContextError;
+  Object? setVolumeError;
+
+  final StreamController<void> _completeController =
+      StreamController<void>.broadcast();
 
   /// When set, [stop] waits on this gate (simulates slow platform calls).
   Completer<void>? stopGate;
 
   /// When set, [setReleaseMode] waits on this gate.
   Completer<void>? releaseModeGate;
+
+  @override
+  Stream<void> get onPlayerComplete => _completeController.stream;
+
+  /// Simulates natural end-of-track completion on this fake player.
+  void emitComplete() {
+    isPlayingNow = false;
+    if (!_completeController.isClosed) {
+      _completeController.add(null);
+    }
+  }
+
+  @override
+  Future<void> setAudioContext(AudioContext ctx) async {
+    if (setAudioContextError != null) throw setAudioContextError!;
+    lastAudioContext = ctx;
+    audioContextHistory.add(ctx);
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    if (setVolumeError != null) throw setVolumeError!;
+    lastVolume = volume;
+    volumeHistory.add(volume);
+  }
 
   @override
   Future<void> setReleaseMode(ReleaseMode mode) async {
@@ -164,6 +269,8 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
     log.add('$name.play:$path');
     if (playError != null) throw playError!;
     lastAssetPath = path;
+    lastSource = source;
+    sourceHistory.add(source);
     isPlayingNow = true;
   }
 
@@ -181,5 +288,8 @@ class FakeAudioPlayer extends Fake implements AudioPlayer {
     log.add('$name.dispose');
     isDisposed = true;
     isPlayingNow = false;
+    if (!_completeController.isClosed) {
+      await _completeController.close();
+    }
   }
 }

@@ -1,102 +1,97 @@
 # GhostBuster - Frontend Client (Flutter)
 
-The frontend client for **GhostBuster** is an offline-first, mobile-responsive Flutter application designed to simulate hyper-realistic phone calls for tactical social escapes.
+The frontend client for **GhostBuster** is an offline-first Flutter application that simulates incoming and active phone calls for tactical social escapes.
 
 ---
 
 ## Architecture Overview
 
-The frontend follows a clean, modular, provider-driven architecture separating UI screens, shared widgets, state providers, localization, and audio services:
-
 ```text
 lib/
-├── main.dart                 # Application entry point, theme & provider injection
-├── l10n/                     # Internationalization (i18n / l10n)
-│   ├── app_en.arb            # English translation resources
-│   ├── app_tl.arb            # Tagalog translation resources
-│   ├── app_ceb.arb           # Cebuano / Bisaya translation resources
-│   └── app_localizations.dart# Strongly-typed localization delegates
+├── main.dart                                   # Entry point, theme, localization & Provider root
+├── l10n/                                       # ARB translation sources (en, tl, ceb — 192 keys) & generated Dart
 ├── models/
-│   └── call_state.dart       # CallLifecycleState enum, persona profiles, session data
+│   ├── call_state.dart                         # CallLifecycleState, CallerPersona, CallScreenSkin, RingtoneOption, CallSession
+│   ├── voice_scenario.dart                     # User-recorded voice scenario metadata model
+│   └── api_models.dart                         # Optional companion API DTOs
 ├── providers/
-│   └── call_provider.dart    # Centralized state provider (timers, lifecycle, audio triggers, locale)
+│   ├── call_provider.dart                      # Single-owner call state machine, custom callers, call skins, DTMF, Easter Egg, Stealth Blackout & timers
+│   └── voice_script_manager_controller.dart    # On-device recording, preview & CRUD controller
 ├── services/
-│   └── audio_service.dart    # Safe audio playback interface & fallback simulator
+│   ├── audio_service.dart                      # Ringtone, earpiece/speaker voice, live mute, onVoiceComplete, isolated preview & DTMF players
+│   ├── caller_persona_store.dart               # Corruption-tolerant SharedPreferences store for custom callers (ghostbuster.custom_callers.v1, max 20)
+│   ├── dtmf_synthesizer.dart                   # Pure-Dart ITU-T Q.23 16-bit mono PCM WAV DTMF keypad tone synthesizer
+│   ├── setup_preferences_store.dart            # Validated SharedPreferences store for caller, ringtone, delay, skin, realism & Easter Egg prefs
+│   ├── device_services.dart                    # Android FLAG_KEEP_SCREEN_ON channel, RingVibrationController & AssetProbe
+│   ├── voice_recorder.dart                     # Local AAC (.m4a) microphone recorder wrapper
+│   ├── voice_scenario_store.dart               # App-private audio file + SharedPreferences metadata store
+│   └── api_client.dart                         # Optional companion server client (unused by default offline mobile flow)
 ├── screens/
-│   ├── stealth_trigger.dart  # Countdown config, persona selector, trigger controls
-│   ├── incoming_call_ui.dart # Simulated incoming call screen (slide to answer)
-│   └── active_call_ui.dart   # Simulated in-call screen with timer & dial pad
+│   ├── screen_preview_host.dart                # Lifecycle observer & state-driven screen router (including Stealth Blackout & skins/DTMF wiring)
+│   ├── stealth_trigger.dart                    # Quiet Utility Setup screen (compact header with 5-tap GhostLogo, App Language & Theme, Caller hero row, Delay strip, unified Audio group, Call Behavior, pinned Arm + Stealth Blackout dock)
+│   ├── stealth_blackout_screen.dart            # Pure #000000 OLED Stealth Blackout Mode (immersiveSticky, double-tap arm, long-press cancel/exit)
+│   ├── countdown_screen.dart                   # Quiet Utility live foreground countdown & cancel controls
+│   ├── incoming_call_ui.dart                   # Platform-adaptive realistic dark incoming call UI (dual-circle Decline/Answer)
+│   ├── active_call_ui.dart                     # Platform-adaptive dark active call UI (caller + live tabular timer, 3-control Mute/Keypad/Speaker row, live dialed-digits readout + backspace DTMF keypad, red End Call, #000000 proximity cheek-guard)
+│   ├── call_ended_screen.dart                  # Quiet Utility zero-telemetry call summary & config-preserving return to setup
+│   └── voice_script_manager_screen.dart        # Studio voice-recorder aesthetic in-app recorder (deterministic 11-bar amplitude visualizer, active clip rename sync) & saved scenario manager
+├── theme/
+│   └── app_theme.dart                          # Light & dark GhostPalette theme extensions + persistence
 └── widgets/
-    ├── slide_button.dart     # Reusable gesture-slider widget scaffold
-    └── dial_pad_button.dart  # Reusable circular phone dial pad button widget
+    ├── call_screen_components.dart             # Shared dark call-screen UI primitives & localized Semantics
+    ├── dial_pad_button.dart                    # Circular DTMF dial-pad button widget with localized Semantics
+    ├── ghost_logo.dart                         # Brand header logo widget (5-tap Easter Egg unlock trigger)
+    └── slide_button.dart                       # Accessible slide-to-answer control
 ```
 
----
-
-## State Management Architecture
-
-State is managed using the official **Provider** package (`CallProvider` extending `ChangeNotifier`).
-- **Encapsulated Business Logic**: Widgets do not manage raw timers. Countdown ticking, active call duration, audio events, and lifecycle state changes are handled entirely inside `CallProvider`.
-- **Safe Lifecycle & Cleanup**: Timers and audio streams are automatically canceled and cleaned up when calls end or when `dispose()` is invoked.
-- **Dynamic Localization**: `CallProvider` maintains the active `Locale` and notifies listeners when the user switches languages between English, Tagalog, and Cebuano.
+See [`../docs/architecture/overview.md`](../docs/architecture/overview.md) for the full state-machine contract, [`../docs/features/voice-script-manager.md`](../docs/features/voice-script-manager.md) for on-device recording details, and [`../docs/engineering/testing-ci-and-backlog.md`](../docs/engineering/testing-ci-and-backlog.md) for testing, CI, and the v2 backlog.
 
 ---
 
 ## Localization (English, Tagalog, Cebuano)
 
-The application supports three languages:
-1. **English (`en`)**: Default international language.
-2. **Tagalog (`tl`)**: Filipino national language.
-3. **Cebuano / Bisaya (`ceb`)**: Regional language spoken across Visayas and Mindanao.
+Supported locales:
+1. **English (`en`)** — default fallback
+2. **Tagalog (`tl`)**
+3. **Cebuano / Bisaya (`ceb`)**
+
+Translations (192 keys at 100% parity across `en`, `tl`, and `ceb`) are generated from `lib/l10n/app_<locale>.arb` via `flutter gen-l10n` (also run automatically on build via `generate: true` in `pubspec.yaml`).
 
 ### Adding a New Language
-1. Create a new ARB file in `lib/l10n/app_<locale>.arb` (e.g. `app_es.arb`).
-2. Copy all keys from `app_en.arb` and supply the translated values.
-3. Add the locale to `AppLocalizations.supportedLocales` in `lib/l10n/app_localizations.dart`.
-4. Register the new locale translation class in `_AppLocalizationsDelegate`.
+1. Create `lib/l10n/app_<locale>.arb` matching all keys in `lib/l10n/app_en.arb`.
+2. Run `flutter gen-l10n`.
+3. Verify parity and layout tests with `flutter test test/localization_and_assets_test.dart`.
 
 ---
 
-## Supported Platforms
+## Setup & Verification
 
-- **Android** (API 21+)
-- **iOS** (iOS 12+)
-- **Web** (Chrome, Safari, Firefox, Edge)
+From `frontend-client/`:
 
----
-
-## Setup & Running
-
-### 1. Install Dependencies
-From within the `frontend-client/` directory:
 ```bash
 flutter pub get
+flutter gen-l10n
+dart format --output=none --set-exit-if-changed lib test tool
+flutter analyze --no-pub
+dart tool/fast_test.dart --shards=4 --reporter=compact
+flutter build apk --debug --no-pub
 ```
 
-### 2. Run Code Analysis & Tests
+Run locally:
+
 ```bash
-# Analyze Dart code for syntax, style, and potential bugs
-flutter analyze
-
-# Run automated widget and unit tests
-flutter test
-```
-
-### 3. Launch Development Server / App
-```bash
-# Run on Chrome (Web)
-flutter run -d chrome
-
-# Run on connected mobile device or emulator
-flutter run
+flutter run            # Connected Android device or emulator
+flutter run -d chrome  # Web preview
 ```
 
 ---
 
-## Assets & Safe Fallback
+## Assets, Persistence & Safe Fallback
 
-Optional audio and font assets are configured under:
-- `assets/audio/` (e.g. `ringtone_ios.mp3`, `peer_mom.mp3`)
-- `assets/fonts/` (e.g. `SF-Pro-Display.ttf`)
-
-Both folders contain documentation and are registered in `pubspec.yaml`. The app incorporates safe fallback logic in `AudioService` and default system typography, ensuring missing optional media files will never crash or prevent building the application.
+- **Quiet Utility UI/UX, Custom Callers, DTMF & Easter Egg**: Create, edit, and delete up to 20 custom callers locally via `CallerPersonaStore` (`ghostbuster.custom_callers.v1`) with WCAG-AA avatar colors and initials/badges. The Setup screen uses the streamlined "Quiet Utility" layout (compact header with flat 5-tap `GhostLogo` & App Language/Theme pickers, inset Caller hero row, Delay strip, unified Audio group with Ringtone + on-device Voice Recording active clip name & Clear, Call Behavior, and pinned bottom Arm + Stealth Blackout dock, removing non-audible text/AI script editor, Situation/Event, Script Language, and manual Call Screen Style picker). `IncomingCallScreen` and `ActiveCallScreen` use a unified platform-adaptive realistic dark dialer (dual-circle Decline/Answer on incoming; clean caller + live tabular timer, 3-control Mute/Keypad/Speaker row, live dialed-digits readout bar + backspace on the DTMF keypad playing pure-Dart ITU-T Q.23 tones via `DtmfSynthesizer` on isolated `_dtmfPlayer`, red End Call button, zero `EmergencyScriptCard`, and `#000000` proximity cheek-guard). `CountdownScreen`, `CallEndedScreen`, and `VoiceScriptManagerScreen` use the Quiet Utility / studio voice-recorder aesthetic (no `'Bell MT'`, deterministic 11-bar amplitude visualizer, active clip rename sync). Tap the flat `GhostLogo` 5 times to unlock the **Hacktoberfest Cebu 2026 Easter Egg Pack** (persisted toggle + 3 fictional trilingual comedy callers); enjoy localized call-screen `Semantics` and `320×568 @ 2.0×` text-scale accessibility across `en`/`tl`/`ceb`.
+- **Stealth Blackout Mode (`stealth_blackout_screen.dart`)**: Pitch-black `#000000` OLED surface with `SystemUiMode.immersiveSticky` and `FLAG_KEEP_SCREEN_ON`, covert double-tap to arm, long-press (or system back) to cancel and exit with haptic confirmation, auto-fading hints, and localized `Semantics` / keyboard shortcuts (`Enter`/`Space`, `Escape`).
+- **Audio Realism & Call Controls (v2.1)**: Voice playback defaults to earpiece routing (`AudioService.setSpeakerEnabled`) with live speakerphone and mute (`setVoiceMuted`) toggles on `ActiveCallScreen`, synced ring vibration pulses (`RingVibrationController`), configurable automatic ringing timeout (`Off` / `20s` / `35s` / `60s`), and optional auto-end on natural voice completion (`onVoiceComplete`).
+- **Ringtones (`assets/audio/`)**: Five licensed Pixabay MP3 ringtones are bundled out of the box (`telephone`, `ringing`, `classic`, `modern1`, `modern2`) and can be previewed directly on the setup screen via `AudioService.playPreviewAsset`. See [`assets/audio/README.md`](assets/audio/README.md).
+- **Voice Audio**: Users can record custom voices directly inside the app via **Voice scripts** (shown inside the unified Audio group on Setup with the active clip name and Clear button, or via the actionable missing-voice banner), or stage optional bundled persona tracks (`peer_mom.mp3`, `peer_landlord.mp3`). Missing tracks degrade gracefully without crashing.
+- **Setup Persistence & Offline Guarantees**: Caller persona, custom callers (`CallerPersonaStore`), ringtone, countdown delay, ringing timeout, auto-end on voice completion, Easter Egg unlock/toggle state, and UI locale persist locally via `shared_preferences` (`SetupPreferencesStore`), while saved voice recordings persist locally via `VoiceScenarioStore`. The mobile call flow makes zero network or telemetry requests.
+- **Fonts (`assets/fonts/`)**: System typography fallback is used by default. See [`assets/fonts/README.md`](assets/fonts/README.md).

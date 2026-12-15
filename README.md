@@ -1,245 +1,404 @@
+<div align="center">
+
+<img src="docs/assets/ghostbuster-mascot.jpg" alt="GhostBuster Mascot" width="210" />
+
 # GhostBuster 👻
 
-> An open-source, mobile-responsive Flutter web/native application designed to orchestrate tactical social escapes using hyper-realistic UI cloning, automated local state hooks, and custom-baked cloned AI peer voices. Completely free, offline-first, and highly petty.
+**Offline-first simulated tactical escape calls for Flutter — discreet, realistic, and unapologetically petty.**
+
+[![CI](https://github.com/JeriStack/GhostBuster/actions/workflows/flutter-ci.yml/badge.svg)](https://github.com/JeriStack/GhostBuster/actions/workflows/flutter-ci.yml)
+![Flutter](https://img.shields.io/badge/Flutter-3.47.7-02569B?logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart-3.13.5-0175C2?logo=dart&logoColor=white)
+![Platforms](https://img.shields.io/badge/Target-Android%20%7C%20Web-3DDC84?logo=android&logoColor=white)
+![Languages](https://img.shields.io/badge/Languages-EN%20%7C%20TL%20%7C%20CEB-8BC49A)
+![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%E2%80%A2%20Zero%20Telemetry-1B261F)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+🏆 **Hacktoberfest Cebu 2026 — Third Place Most Funny / Easter Egg · VC Devs (Team VCDev's)**  
+*Cebu Tech Community · October 26, 2026*
+
+[Overview](#project-overview) • [Architecture](#architecture--repository-structure) • [Workflows & UML](#role-workflows--uml-diagrams) • [Quickstart](#quickstart) • [Docs](#documentation-hub) • [Maintainers](#maintainers--community)
+
+</div>
 
 ---
 
-## 1. Project Overview
+## Project Overview
 
-**GhostBuster** provides users with an offline, hyper-realistic escape call mechanism to tactfully exit awkward social scenarios, meetings, or encounters. The system pairs a cross-platform Flutter frontend (simulating incoming call screens, slide-to-answer gestures, active call timers, and localized interfaces) with modular Python backend tools (scaffolding voice cloning and text-to-speech dialogue generation).
+**GhostBuster** simulates a realistic incoming and active phone call sequence locally on-device—no cellular network, no telephony spoofing, no background telemetry, and no cloud backend required. Configure a caller persona, preview and pick a ringtone, record a custom voice script on-device, drop into **Stealth Blackout Mode**, double-tap under the table to arm, answer on earpiece, and step out cleanly.
 
-### Key Architectural Tenets
-- **Offline-First & Private**: Runs entirely locally on-device without remote telephony routing or carrier networks.
-- **Provider State Architecture**: Centralized, testable business logic in `CallProvider` decoupling state and timers from presentation widgets.
-- **Trilingual Localization**: Native support for **English (`en`)**, **Tagalog (`tl`)**, and **Cebuano / Bisaya (`ceb`)**.
-- **Explicitly Consensual**: Voice cloning and audio generation tools strictly require documented speaker authorization.
-- **Cross-Platform**: Targets Android, iOS, and Web from a single Flutter codebase.
+### Key Capabilities (v2.3)
+
+| Capability | Highlights |
+| :--- | :--- |
+| 👤 **My Contact, Dialer & Easter Egg** | Manage up to 20 local contacts in **MY CONTACT** (`CallerPersonaStore`) with persistent local caller photos (`image_picker`), auto-assigned WCAG-AA avatar colors & initials, and 11-digit phone number validation; unified platform-adaptive realistic dark dialer (dual-circle Decline/Answer on incoming; Mute/Keypad/Speaker row, live dialed-digits readout + backspace on DTMF keypad using pure-Dart ITU-T Q.23 PCM WAV `DtmfSynthesizer` on isolated `_dtmfPlayer`, `#000000` proximity cheek-guard); and tap the flat `GhostLogo` 5× to unlock the **Hacktoberfest Cebu 2026 Easter Egg Pack** (persisted toggle + 3 fictional trilingual comedy callers). |
+| 🕶️ **Stealth Blackout Mode** | Pitch-black `#000000` OLED immersive screen (`SystemUiMode.immersiveSticky` with clean `SystemUiMode.manual` restore + Android `FLAG_KEEP_SCREEN_ON`), auto-fading hint, covert **double-tap to arm**, **long-press / back to cancel & exit**, haptic feedback, and full TalkBack/VoiceOver & keyboard accessibility. |
+| 🎙️ **Studio Voice Script Manager** | Record, pause/resume, preview (with deterministic 11-bar amplitude visualizer), rename (with active clip name sync), delete, and assign custom AAC (`.m4a`) voice recordings stored strictly in app-private local storage—zero cloud uploads. |
+| 🔊 **Audio, Proximity & Call Realism** | 5 bundled Pixabay ringtones with setup preview and DND-safe loudspeaker playback (`AndroidUsageType.media`), **earpiece-by-default** voice routing with seamless no-restart mid-call **Speaker** (`PlatformCallAudioRouteController`) and **Mute** (`setVoiceMuted`), native Android `Vibrator` ring cadence (`USAGE_MEDIA`, cancelled on `onPause`/`onStop`/`onDestroy`), native Android/iOS proximity sensor `#000000` cheek-guard (`ghostbuster/proximity`), configurable ringing timeout (`Never`/`20s`/`35s`/`60s`), and optional auto-hang-up when the voice finishes. |
+| 💾 **Quiet Utility Setup & Persisted Prefs** | Streamlined "Quiet Utility" setup (compact header with flat 5-tap `GhostLogo`, App Language & 3-option Theme pickers, inset **MY CONTACT** hero row, Delay strip, unified Audio group with Ringtone + on-device Voice Recording active clip name & Clear, Call Behavior, and pinned bottom Arm + Stealth Blackout dock); `SetupPreferencesStore` & `CallerPersonaStore` persist contacts, photos, ringtone, delay (`10–180s`), ringing timeout, auto-end toggle, Easter Egg state, and UI locale across restarts with zero HTTP calls. |
+| 🌍 **Trilingual & Accessible UX** | Native **English (`en`)**, **Tagalog (`tl`)**, and **Cebuano / Bisaya (`ceb`)** UI (203 keys at 100% parity), localized call-screen `Semantics`, `>= 48dp` touch targets, `2.0×` text-scale accessibility, and Light (Crisp Paper) & Dark (Matte Obsidian) `GhostPalette` themes. |
 
 ---
 
-## 2. Directory Tree
+## Architecture & Repository Structure
+
+GhostBuster follows a strict **offline-first layered architecture** where presentation screens forward user intents to single-owner `ChangeNotifier` controllers, and all media, storage, and hardware calls live behind injectable, testable service boundaries.
+
+```mermaid
+flowchart TB
+    subgraph Client["Flutter Client (frontend-client/) — 100% Offline Runtime"]
+        UI["Presentation Screens & Widgets\nSetup · StealthBlackout · Countdown · Incoming · Active · Ended · VoiceManager"]
+        CP["CallProvider\nState Machine · Timers · Blackout · WakeLock"]
+        VC["VoiceScriptManagerController\nRecord · Preview · CRUD"]
+        AS["AudioService & DtmfSynthesizer\nRingtone · Voice (Earpiece/Speaker) · Preview · DTMF"]
+        DS["DeviceServices\nScreenWake · Proximity · AudioRoute · RingVibration · AssetProbe"]
+        PS["SetupPreferencesStore & CallerPersonaStore\nSharedPreferences (v1/v2 JSON · max 20 callers)"]
+        VR["VoiceRecorder & VoiceScenarioStore\nAAC (.m4a) + App-Private Storage"]
+        ASSETS["Bundled Assets\n5 Pixabay Ringtones · Optional Persona Clips"]
+
+        UI --> CP
+        UI --> VC
+        CP --> AS
+        CP --> DS
+        CP --> PS
+        VC --> VR
+        VC --> AS
+        AS --> ASSETS
+        AS --> VR
+    end
+
+    subgraph DevTools["Developer Asset CLI (backend-tools/)"]
+        CLI["text_to_speech.py · audio_validation.py · stage_asset.py"]
+    end
+
+    subgraph OptionalAPI["Optional Companion (backend-server/)"]
+        API["FastAPI + SQLite (Unused by default offline app)"]
+    end
+
+    CLI -. "Human-approved staging only" .-> ASSETS
+```
+
+### Repository Structure
 
 ```text
-ghostbuster/
-│
+GhostBuster/
 ├── .github/
-│   └── workflows/
-│       └── flutter-ci.yml        # GitHub Actions CI for Flutter & Python validation
-│
-├── backend-tools/
-│   ├── README.md                 # Backend audio tools guide & CLI documentation
-│   ├── requirements.txt          # Python dependencies (lightweight core + deferred ML)
-│   ├── .env.example              # Environment variables template for audio tools
 │   ├── scripts/
-│   │   ├── clone_peer.py         # Consensual voice sample processing scaffold
-│   │   └── text_to_speech.py     # Authorized dialogue synthesis scaffold
-│   ├── tests/
-│   │   └── test_cli.py           # Backend CLI smoke tests & consent verification
-│   ├── voice_samples/
-│   │   └── .gitkeep              # Input directory for approved audio samples (git-ignored)
-│   └── output_assets/
-│       └── .gitkeep              # Output directory for generated audio files (git-ignored)
-│
-├── frontend-client/
-│   ├── android/                  # Android platform scaffolding & manifests
-│   ├── ios/                      # iOS platform scaffolding & runner config
-│   ├── web/                      # Web platform scaffolding & manifest
-│   │
+│   │   └── check_repo_hygiene.py       # Docs links, secrets & conflict-marker CI guard
+│   ├── workflows/
+│   │   ├── flutter-ci.yml              # 4-job Node 24 CI: Flutter, Android APK, Python & hygiene
+│   │   └── android-release.yml         # Tag/manual signed R8 APK + AAB + SHA256SUMS release pipeline
+│   ├── dependabot.yml                  # Weekly grouped GitHub Actions updates (targets develop)
+│   └── pull_request_template.md        # PR verification & privacy checklist
+├── docs/                               # Categorized living documentation hub
+│   ├── README.md                       # Documentation index
 │   ├── assets/
-│   │   ├── README.md             # Overview of assets, licensing, and fallbacks
-│   │   ├── audio/
-│   │   │   ├── ringtone_ios.mp3      # (Optional) iOS ringtone
-│   │   │   ├── ringtone_android.mp3  # (Optional) Android ringtone
-│   │   │   ├── peer_mom.mp3          # (Optional) Mom persona dialogue track
-│   │   │   ├── peer_landlord.mp3     # (Optional) Landlord persona dialogue track
-│   │   │   └── README.md             # Guide for optional ringtones & dialogue audio
-│   │   └── fonts/
-│   │       ├── SF-Pro-Display.ttf    # (Optional) Custom typography
-│   │       └── README.md             # Guide for optional custom typography (SF Pro / Inter)
-│   │
+│   │   └── ghostbuster-mascot.jpg      # Official GhostBuster mascot artwork
+│   ├── architecture/
+│   │   └── overview.md                 # Architecture, state machine, persistence & lifecycle
+│   ├── features/
+│   │   └── voice-script-manager.md     # On-device voice recording & privacy specification
+│   └── engineering/
+│       ├── testing-ci-and-backlog.md   # Tests, CI pipeline, limitations & v2 roadmap
+│       ├── device-verification-matrix.md # Physical Android/iOS hardware QA sign-off matrix
+│       └── release-and-signing.md      # Upload keystore, strict R8 signing & Play release runbook
+├── frontend-client/                    # Primary Flutter application (Android, iOS, Web)
+│   ├── android/                        # Android project (AGP 9 Built-in Kotlin, proximity/audio/screen channels, R8, mascot icons)
+│   ├── ios/                            # iOS runner (proximity/idle timer bridge, mic & photo usage strings)
+│   ├── web/                            # Web entrypoint & manifest
+│   ├── assets/
+│   │   ├── audio/                      # 5 bundled Pixabay ringtones + licensing guide
+│   │   └── fonts/                      # Optional typography guide (system font fallback)
 │   ├── lib/
-│   │   ├── main.dart             # Application entry point, theme & Provider root
-│   │   ├── l10n/                 # Localization ARB files & delegates
-│   │   │   ├── app_en.arb        # English localization resources
-│   │   │   ├── app_tl.arb        # Tagalog localization resources
-│   │   │   ├── app_ceb.arb       # Cebuano / Bisaya localization resources
-│   │   │   └── app_localizations.dart # Strongly typed localization classes & delegates
-│   │   ├── models/
-│   │   │   └── call_state.dart   # CallLifecycleState enum & persona/session models
-│   │   ├── providers/
-│   │   │   └── call_provider.dart# Centralized state provider (timers, lifecycle, locale)
-│   │   ├── services/
-│   │   │   └── audio_service.dart# Audio playback service interface & safe fallback
-│   │   ├── screens/
-│   │   │   ├── stealth_trigger.dart   # Escape trigger configuration, timer, language picker
-│   │   │   ├── incoming_call_ui.dart  # Simulated incoming call UI
-│   │   │   └── active_call_ui.dart    # Simulated active call screen & timer
-│   │   └── widgets/
-│   │       ├── slide_button.dart      # Reusable gesture-slider widget
-│   │       └── dial_pad_button.dart   # Reusable keypad-button widget
-│   │
-│   ├── test/
-│   │   └── widget_test.dart      # Flutter widget verification tests
-│   ├── analysis_options.yaml     # Dart analysis and linting rules
-│   ├── l10n.yaml                 # Flutter localization generation settings
-│   ├── pubspec.yaml              # Flutter project configuration & dependencies
-│   └── README.md                 # Frontend documentation
-│
-├── .gitignore                    # Git ignore rules for Flutter, Dart, Python, & media
-├── LICENSE                       # MIT License
-└── README.md                     # Root project documentation
+│   │   ├── main.dart                   # Entrypoint, persisted setup hydration & Provider root
+│   │   ├── l10n/                       # ARB sources (en, tl, ceb — 203 keys) & generated Dart
+│   │   ├── models/                     # CallLifecycleState, CallerPersona, CallScreenSkin, RingtoneOption, VoiceScenario
+│   │   ├── providers/                  # CallProvider & VoiceScriptManagerController
+│   │   ├── screens/                    # Setup, StealthBlackout, Countdown, Incoming, Active, Ended, VoiceManager
+│   │   ├── services/                   # AudioService, caller_persona_store.dart, dtmf_synthesizer.dart, DeviceServices, SetupPreferencesStore, VoiceRecorder, VoiceScenarioStore
+│   │   ├── theme/                      # Light (Crisp Paper) & dark (Matte Obsidian) GhostPalette themes
+│   │   └── widgets/                    # DialPadButton, GhostLogo, SlideButton & call UI components
+│   ├── tool/
+│   │   └── fast_test.dart              # Balanced 4-shard Flutter test runner
+│   ├── test/                           # 550+ unit, widget, audio, proximity, hardening & 2.0× a11y tests
+│   └── README.md                       # Flutter client guide
+├── backend-tools/                      # Local Python dev CLI (offline TTS, validation & staging)
+│   ├── scripts/                        # text_to_speech.py, audio_validation.py, stage_asset.py, clone_peer.py
+│   ├── tests/                          # 43 offline CLI & validation unit tests
+│   ├── voice_samples/                  # Private authorized input samples (git-ignored)
+│   ├── output_assets/                  # Unreviewed local outputs (git-ignored)
+│   └── README.md                       # Audio tooling & consent guide
+├── backend-server/                     # Optional FastAPI + SQLite companion (not required offline)
+├── CODE_OF_CONDUCT.md                  # Community standards & enforcement contacts
+├── CONTRIBUTING.md                     # Branching, Conventional Commits & PR checklist
+├── LICENSE                             # MIT License
+├── README.md                           # Root project documentation
+└── SECURITY.md                         # Private vulnerability reporting & privacy guarantees
 ```
 
 ---
 
-## 3. Technology Stack
+## Role Workflows & UML Diagrams
 
-- **Frontend**: Flutter (3.24+ / 3.29+), Dart (3.0+), Material 3.
-- **State Management**: `provider` (^6.1.2) via `CallProvider`.
-- **Localization**: `flutter_localizations`, `intl` (^0.19.0), ARB resources (English, Tagalog, Cebuano).
-- **Backend / Tooling**: Python 3.10+, Standard Library CLI (`argparse`, `unittest`), pip.
-- **CI / Automation**: GitHub Actions (`subosito/flutter-action@v2`, `actions/setup-python@v5`).
-- **Platforms**: Android (API 21+), iOS (iOS 12+), Web (Chromium, Safari, Firefox).
+### Role Workflows
 
----
-
-## 4. Prerequisites
-
-1. **Flutter SDK**: [Install Flutter SDK](https://docs.flutter.dev/get-started/install) (ensure `flutter` and `dart` are available on your `PATH`).
-2. **Python**: Python 3.10 or 3.11 with `pip`.
-3. **Platform Tooling**:
-   - For Android: Android Studio with Android SDK and command-line tools.
-   - For iOS: Xcode (macOS only) and CocoaPods.
-   - For Web: Google Chrome or Microsoft Edge.
-4. **Git**: Git 2.30+ installed and configured.
+| Role | Primary Workflow | Key Safeguards |
+| :--- | :--- | :--- |
+| **End User (Escapee)** | Add or select a contact in **MY CONTACT** (with optional local photo and 11-digit number validation), pick a ringtone (with live preview), optionally record/assign a local voice clip (shown with active clip name & Clear), and set delay & call-behavior options → arm from the pinned dock or enter **Stealth Blackout Mode** → double-tap to start silent countdown → answer incoming call (dual-circle Decline/Answer) on earpiece → toggle Mute/Speaker or dial DTMF tones (with live dialed-digits readout & backspace) → hang up and return with preferences preserved. | Zero network permissions in release `AndroidManifest.xml`, `allowBackup="false"`, app-private voice & photo storage, `FLAG_KEEP_SCREEN_ON`, `#000000` proximity cheek-guard, localized `Semantics`, `2.0×` text scaling, and keyboard exits. |
+| **Contributor / Asset Maintainer** | Branch off `develop` (`feature/*` or `fix/*`) → prepare any licensed audio offline in `backend-tools/` (`text_to_speech.py` → `audio_validation.py` → human listen → `stage_asset.py`) → keep `en`/`tl`/`ceb` ARB parity → run local format/analyze/test/hygiene checks → open PR. | `stage_asset.py` refuses unreviewed/raw samples; `.gitignore` & `check_repo_hygiene.py` block `.env`, `key.properties`, keystores, and unapproved media; 203-key ARB parity test. |
+| **CI & Release Maintainer** | Automated 4-job GitHub Actions CI gates every PR into `develop` and `main` → Dependabot keeps Actions updated on `develop` → merge `develop → main` via merge commit and push `v*.*.*` tags to trigger signed R8 APK/AAB draft releases. | Least-privilege `contents: read`, branch rulesets, Secret Scanning + Push Protection, Gradle caching, strict `GHOSTBUSTER_REQUIRE_RELEASE_SIGNING=true` on tags, and `SHA256SUMS.txt`. |
 
 ---
 
-## 5. Quickstart & Setup Instructions
+### 1. UML State Machine Diagram (`CallLifecycleState`)
 
-### A. Flutter Frontend Setup
+```mermaid
+stateDiagram-v2
+    [*] --> configuration
 
-1. Navigate to the frontend directory:
-   ```bash
-   cd frontend-client
-   ```
+    state configuration {
+        [*] --> SetupScreen
+        SetupScreen --> StealthBlackout: enterStealthBlackout()
+        StealthBlackout --> SetupScreen: long-press / exitStealthBlackout()
+    }
 
-2. Download Flutter package dependencies:
-   ```bash
-   flutter pub get
-   ```
+    configuration --> countdown: startCountdown(valid delay 10..180s)
+    countdown --> configuration: cancelCountdown() / app paused
+    countdown --> ringing: timer reaches 0 (auto-exits blackout)
 
-3. Run static analysis:
-   ```bash
-   flutter analyze
-   ```
+    ringing --> active: answerCall() [stop ringtone & vibration -> play voice]
+    ringing --> ended: declineCall() / ringing timeout
+    ringing --> configuration: app paused / reset()
 
-4. Run automated test suite:
-   ```bash
-   flutter test
-   ```
+    active --> ended: endCall() / onVoiceComplete [if autoEnd enabled]
+    active --> configuration: app paused / reset()
 
-5. Launch the application:
-   ```bash
-   # Run on Chrome (Web)
-   flutter run -d chrome
-
-   # Run on connected phone or emulator
-   flutter run
-   ```
+    ended --> configuration: returnToSetup() [preserves setup]
+```
 
 ---
 
-### B. Python Backend Tools Setup
+### 2. UML Sequence Diagram (Stealth Trigger → Answer → Clean Hang-Up)
 
-1. Navigate to the backend tools directory:
-   ```bash
-   cd backend-tools
-   ```
+```mermaid
+sequenceDiagram
+    actor User
+    participant Blackout as StealthBlackoutScreen
+    participant Provider as CallProvider
+    participant Device as DeviceServices
+    participant Audio as AudioService
 
-2. Create and activate a virtual environment:
-   - **Windows (PowerShell):**
-     ```powershell
-     python -m venv .venv
-     .\.venv\Scripts\Activate.ps1
-     ```
-   - **macOS / Linux:**
-     ```bash
-     python3 -m venv .venv
-     source .venv/bin/activate
-     ```
+    User->>Blackout: Tap Stealth Blackout
+    Provider->>Device: setKeepScreenOn(true)
+    User->>Blackout: Double-tap surface
+    Blackout->>Provider: startCountdown()
+    Note over Provider: Silent foreground Timer.periodic (10s–180s)
 
-3. Install dependencies:
-   ```bash
-   pip install --upgrade pip
-   pip install -r requirements.txt
-   ```
+    Provider-->>Provider: Countdown reaches 0
+    Provider->>Audio: playRingtone(assetPath) [loudspeaker loop]
+    Provider->>Device: startRingingVibration()
+    Note over Provider: Optional ringing timeout timer starts
 
-4. Configure environment settings:
-   ```bash
-   cp .env.example .env     # macOS / Linux
-   copy .env.example .env   # Windows
-   ```
+    User->>Provider: answerCall() (dual-circle Answer)
+    Provider->>Device: stop() [vibration]
+    Provider->>Audio: playVoiceFile(path) / playPeerAudio(asset) [stops ringtone first, routes to earpiece]
+    Note over Provider: Simulated active duration timer starts
 
-5. Run syntax check and CLI tests:
-   ```bash
-   python -m compileall scripts tests
-   python -m unittest tests/test_cli.py
-   ```
+    opt User toggles Speaker or Mute
+        User->>Provider: toggleSpeaker() / toggleMute()
+        Provider->>Audio: setSpeakerEnabled() / setVoiceMuted()
+    end
 
----
-
-## 6. Localization Instructions
-
-GhostBuster supports three languages out of the box:
-- **English (`en`)**
-- **Tagalog (`tl`)**
-- **Cebuano / Bisaya (`ceb`)**
-
-Users can switch languages on the fly using the **Language (🌐)** button in the AppBar.
-
-### Adding a New Language:
-1. Create `frontend-client/lib/l10n/app_<locale>.arb` (e.g. `app_es.arb`).
-2. Add translations matching all keys in `app_en.arb`.
-3. Register the locale in `AppLocalizations.supportedLocales` in `lib/l10n/app_localizations.dart`.
+    User->>Provider: endCall()
+    Provider->>Audio: stopAll()
+    Provider->>Device: setKeepScreenOn(false)
+    Provider-->>User: CallEndedScreen -> returnToSetup() (config preserved)
+```
 
 ---
 
-## 7. Optional Assets & Safe Fallback
+### 3. UML Class Diagram (Core Frontend Domain & Services)
 
-The application is structured to compile, run, and pass all automated tests without requiring external proprietary media files:
+```mermaid
+classDiagram
+    class CallProvider {
+        +CallSession session
+        +bool isStealthBlackout
+        +loadPreferences() Future~void~
+        +saveCustomPersona(persona) Future~bool~
+        +setCallSkin(skinId) void
+        +unlockEasterEgg() bool
+        +enterStealthBlackout() void
+        +exitStealthBlackout() void
+        +startCountdown() bool
+        +cancelCountdown() void
+        +answerCall() void
+        +declineCall() void
+        +endCall() void
+        +playDtmfDigit(digit) void
+        +toggleMute() void
+        +toggleSpeaker() void
+        +returnToSetup() void
+    }
 
-- **Audio Tracks**: Drop licensed MP3/WAV files (`ringtone_ios.mp3`, `ringtone_android.mp3`, `peer_mom.mp3`, `peer_landlord.mp3`) into `frontend-client/assets/audio/`.
-- **Fonts**: Drop licensed TrueType fonts (`SF-Pro-Display.ttf`) into `frontend-client/assets/fonts/`.
-- If assets are absent, `AudioService` logs simulated playback safely without throwing unhandled runtime exceptions, and the UI gracefully uses platform system typography.
+    class CallSession {
+        +CallLifecycleState state
+        +CallerPersona persona
+        +String callSkinId
+        +String ringtoneId
+        +int countdownSeconds
+        +int ringingTimeoutSeconds
+        +bool autoEndOnVoiceComplete
+        +String languageCode
+        +String? selectedVoiceFilePath
+        +bool isMuted
+        +bool isSpeakerOn
+    }
+
+    class CallerPersona {
+        +String id
+        +String name
+        +String number
+        +String? audioTrackAsset
+        +bool isCustom
+        +bool isEasterEgg
+    }
+
+    class AudioServiceBase {
+        <<interface>>
+        +Stream~void~ onVoiceComplete
+        +playRingtone(assetPath) Future~void~
+        +playPeerAudio(assetPath) Future~void~
+        +playVoiceFile(filePath) Future~void~
+        +playPreviewAsset(assetPath) Future~void~
+        +playDtmfTone(digit) Future~void~
+        +setSpeakerEnabled(enabled) Future~void~
+        +setVoiceMuted(muted) Future~void~
+        +stopAll() Future~void~
+    }
+
+    class SetupPreferencesStore {
+        +load() Future~SetupPreferences~
+        +save(prefs) Future~void~
+    }
+
+    class CallerPersonaStore {
+        +load() Future~List~
+        +upsert(persona) Future~List~
+        +delete(id) Future~List~
+    }
+
+    class RingVibrationController {
+        <<interface>>
+        +startRingingVibration() void
+        +stop() void
+        +dispose() void
+    }
+
+    class VoiceScriptManagerController {
+        +List~VoiceScenario~ scenarios
+        +startRecording() Future~void~
+        +stopRecording() Future~void~
+        +saveRecording(title) Future~void~
+        +deleteScenario(id) Future~void~
+    }
+
+    CallProvider *-- CallSession
+    CallSession *-- CallerPersona
+    CallProvider --> AudioServiceBase
+    CallProvider --> SetupPreferencesStore
+    CallProvider --> CallerPersonaStore
+    CallProvider --> RingVibrationController
+    VoiceScriptManagerController --> AudioServiceBase
+```
 
 ---
 
-## 8. CI/CD Workflow
+## Technology Stack
 
-The GitHub Actions workflow (`.github/workflows/flutter-ci.yml`) runs on every push and pull request to `main`, `master`, `development`, and `develop`:
-1. **Flutter CI**:
-   - Sets up Flutter SDK `3.29.0`.
-   - Runs `flutter pub get` in `frontend-client/`.
-   - Runs `flutter analyze --no-fatal-infos`.
-   - Runs `flutter test`.
-2. **Python CI**:
-   - Sets up Python 3.11.
-   - Installs dependencies from `backend-tools/requirements.txt`.
-   - Runs `python -m compileall scripts tests`.
-   - Runs `python -m unittest tests/test_cli.py`.
+| Layer | Technologies |
+| :--- | :--- |
+| **Mobile / Web Client** | Flutter `3.47.7`, Dart `3.13.5`, Material 3, `provider`, `audioplayers`, `record`, `image_picker`, `path_provider`, `shared_preferences`, `permission_handler` |
+| **Android Build** | AGP `9.1.0`, Gradle `9.3.1`, Built-in Kotlin, Java 17 (Temurin) |
+| **Localization** | `flutter_localizations`, `intl`, ARB (`en`, `tl`, `ceb`) via `flutter gen-l10n` |
+| **Dev Audio Tooling** | Python `3.10+` standard library (`argparse`, `unittest`, Windows SAPI5 TTS) |
+| **Optional Companion** | Python FastAPI + SQLite (`backend-server/`, unused by default offline runtime) |
+| **CI & Security** | GitHub Actions (Node 24 actions, Gradle cache), Dependabot, Secret Scanning & Push Protection |
 
 ---
 
-## 9. Legal & Ethical Policy
+## Quickstart
 
-GhostBuster is strictly a **local simulated call generator** designed for benign personal boundary management. It does not:
-- Connect to cellular telecom networks.
-- Intercept, spoof, or hijack real telephone calls.
-- Permit unauthorized voice cloning or non-consensual voice generation.
+### 1. Flutter Client (`frontend-client/`)
+
+```bash
+cd frontend-client
+flutter pub get
+dart format --output=none --set-exit-if-changed lib test tool
+flutter analyze --no-pub
+dart tool/fast_test.dart --shards=4 --reporter=compact
+flutter run
+```
+
+> **Android permissions & direct-install note:** The release manifest (`android/app/src/main/AndroidManifest.xml`) declares only `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, and `VIBRATE` (with `android:allowBackup="false"` and zero `INTERNET` / `ACCESS_NETWORK_STATE`). Dev-only manifests (`src/debug/` and `src/profile/`) add `INTERNET` strictly so `flutter run` hot reload and DevTools work over USB without leaking `INTERNET` into release APKs/AABs. You can also build and install directly:
+> ```bash
+> flutter build apk --debug --no-pub
+> adb install -r build/app/outputs/flutter-apk/app-debug.apk
+> ```
+
+For a fast UI preview in Chrome:
+
+```bash
+flutter run -d chrome
+```
+
+### 2. Local Python Audio Tools (`backend-tools/`) & Repo Hygiene
+
+```powershell
+# From backend-tools/
+python -m compileall scripts tests
+python -m unittest discover -s tests -v
+
+# From repository root
+python .github/scripts/check_repo_hygiene.py
+```
 
 ---
 
-## 10. License
+## Documentation Hub
 
-This project is licensed under the [MIT License](LICENSE).
+- [**GitHub Wiki**](https://github.com/JeriStack/GhostBuster/wiki) — Full user guide, architecture overview, and FAQ.
+- [`docs/README.md`](docs/README.md) — Categorized in-repo documentation index.
+- [`docs/architecture/overview.md`](docs/architecture/overview.md) — State machine contract, audio routing, persistence, and platform policies.
+- [`docs/features/voice-script-manager.md`](docs/features/voice-script-manager.md) — On-device voice recording workflow, storage, and privacy spec.
+- [`docs/engineering/testing-ci-and-backlog.md`](docs/engineering/testing-ci-and-backlog.md) — Automated Flutter & Python test suites, CI pipeline, limitations, and v2 roadmap.
+- [`docs/engineering/device-verification-matrix.md`](docs/engineering/device-verification-matrix.md) — Physical Android & iOS hardware QA sign-off matrix.
+- [`docs/engineering/release-and-signing.md`](docs/engineering/release-and-signing.md) — Upload keystore setup, strict R8 signing, CI secrets, and Play Console runbook.
+- [`frontend-client/README.md`](frontend-client/README.md) — Flutter client guide and localization workflow.
+- [`frontend-client/assets/audio/README.md`](frontend-client/assets/audio/README.md) — Bundled Pixabay ringtone licenses and audio rules.
+- [`backend-tools/README.md`](backend-tools/README.md) — Offline Python voice-asset CLI and consent guidelines.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) — Governance, community standards, and vulnerability reporting.
+
+---
+
+## Maintainers & Community
+
+- **Repository:** <https://github.com/donaldycottonacao/GhostBuster>
+- **Lead Maintainer:** Jeril Mark Estinsu
+- **Core Maintainer:** Kevin Quijano
+- **Contact / Security:** [jerilpalin@gmail.com](mailto:jerilpalin@gmail.com)
+
+---
+
+## Legal & Ethical Policy
+
+GhostBuster is strictly a **local simulated call generator** for benign personal boundary management. It does **not**:
+- Place real cellular calls or spoof caller ID on carrier networks.
+- Impersonate emergency services, public officials, or real organizations.
+- Permit unauthorized voice cloning or non-consensual voice redistribution.
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).

@@ -83,9 +83,20 @@ class MockAudioService implements AudioServiceBase {
   }
 
   @override
+  Future<void> playPreviewAsset(String assetPath) async {
+    _isPreviewPlaying = true;
+    callLog.add('playPreviewAsset:$assetPath');
+  }
+
+  @override
   Future<void> stopPreview() async {
     _isPreviewPlaying = false;
     callLog.add('stopPreview');
+  }
+
+  @override
+  Future<void> playDtmfTone(String digit) async {
+    callLog.add('playDtmfTone:$digit');
   }
 
   @override
@@ -94,6 +105,27 @@ class MockAudioService implements AudioServiceBase {
     _isVoicePlaying = false;
     _isPlaying = _isRingtonePlaying;
     callLog.add('stopVoice');
+  }
+
+  bool isSpeakerEnabled = false;
+  bool isVoiceMuted = false;
+
+  @override
+  Stream<void> get onVoiceComplete => const Stream<void>.empty();
+
+  @override
+  Stream<void> get onPreviewComplete => const Stream<void>.empty();
+
+  @override
+  Future<void> setSpeakerEnabled(bool enabled) async {
+    isSpeakerEnabled = enabled;
+    callLog.add('setSpeakerEnabled:$enabled');
+  }
+
+  @override
+  Future<void> setVoiceMuted(bool muted) async {
+    isVoiceMuted = muted;
+    callLog.add('setVoiceMuted:$muted');
   }
 
   @override
